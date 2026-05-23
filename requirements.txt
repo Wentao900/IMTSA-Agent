@@ -1,0 +1,9 @@
+yfinance
+pandas
+numpy
+pyarrow
+requests
+tqdm
+pyyaml
+python-dotenv
+fredapi

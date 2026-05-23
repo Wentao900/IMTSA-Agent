@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data.zip
+data/raw/
+data/processed/
+data/metadata/*.csv
+data/metadata/*.json
+data/metadata/*.parquet
+!data/metadata/.gitkeep
+results/*
+!results/.gitkeep
+*.egg-info/
+.DS_Store

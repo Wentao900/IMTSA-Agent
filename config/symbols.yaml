@@ -1,0 +1,38 @@
+# Main experiment universe (aligned with FinRL Dow-30 scale + 2 benchmark ETFs)
+# See config/symbols_holdout.yaml for OOS evaluation stocks.
+
+core30_stocks:
+  - AAPL
+  - MSFT
+  - AMZN
+  - NVDA
+  - META
+  - HON
+  - JPM
+  - V
+  - MA
+  - UNH
+  - KO
+  - WMT
+  - HD
+  - XOM
+  - CVX
+  - BAC
+  - GS
+  - PFE
+  - MRK
+  - INTC
+  - CSCO
+  - IBM
+  - MCD
+  - NKE
+  - DIS
+  - BA
+  - CAT
+  - TSLA
+  - CRM
+  - ORCL
+
+benchmark_etfs:
+  - SPY
+  - QQQ

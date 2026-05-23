@@ -1,0 +1,11 @@
+# Logic-verification stack for experiments/ (see docs/LOGIC.md)
+torch>=2.0
+numpy>=1.24
+pandas>=2.0
+pyarrow>=14
+scikit-learn>=1.3
+pytest>=7.4
+pyyaml>=6.0
+scipy>=1.11
+
+# Optional (full training on cluster): lightgbm, statsmodels, chronos-forecasting, timesfm

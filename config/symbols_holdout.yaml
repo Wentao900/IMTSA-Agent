@@ -1,0 +1,17 @@
+# Held-out stocks: not used in train/val hyperparameter tuning (RQ4 external validity)
+holdout_stocks:
+  - AMD
+  - TSM
+  - AVGO
+  - NFLX
+  - ADBE
+  - QCOM
+  - TXN
+  - MU
+  - AMAT
+  - LRCX
+  - NOW
+  - PANW
+  - SHOP
+  - UBER
+  - COST

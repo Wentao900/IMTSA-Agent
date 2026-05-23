@@ -1,0 +1,90 @@
+baselines:
+  B1:
+    class: NaiveTool
+    hypothesis_ids: []
+    mock: true
+  B2:
+    class: ArimaTool
+    hypothesis_ids: []
+    mock: true
+  B3:
+    class: LightGBMTool
+    hypothesis_ids: [H1a]
+    mock: true
+  B4:
+    class: PatchTSTTool
+    hypothesis_ids: [H1a]
+    mock: true
+  B5:
+    class: ITransformerTool
+    hypothesis_ids: [H1a]
+    mock: true
+  B6:
+    class: ConcatFusion
+    gate_mode: always_on
+    hypothesis_ids: [H2a, P2]
+    mock: true
+  B7:
+    class: GatedFusion
+    gate_mode: event
+    hypothesis_ids: [H2a, H2b, P1]
+    mock: true
+  B8:
+    class: TimeCMALite
+    hypothesis_ids: [H2b]
+    mock: true
+  B9:
+    class: MockTSFMTool
+    backend: timesfm
+    hypothesis_ids: [H2c, H4a]
+    mock: true
+  B10:
+    class: MockTSFMTool
+    backend: chronos
+    hypothesis_ids: [H2c]
+    mock: true
+  B11:
+    class: MockLLMTool
+    hypothesis_ids: []
+    mock: true
+  B12:
+    class: IMTSA
+    reflector: off
+    hypothesis_ids: [H2f]
+    mock: true
+  B13:
+    class: IMTSA
+    use_memory: false
+    hypothesis_ids: [H2g]
+    mock: true
+  B14:
+    class: IMTSA
+    use_text: false
+    hypothesis_ids: [H2b]
+    mock: true
+  B15:
+    class: IMTSA
+    use_macro: false
+    hypothesis_ids: []
+    mock: true
+  B16:
+    class: IMTSA
+    reflector: event_triggered
+    use_memory: true
+    use_text: true
+    use_macro: true
+    gate_mode: learned
+    hypothesis_ids: [H1a, H1b, H1c, P1, P2, H2a, H2e, H3a, H4a]
+    mock: true
+  B17:
+    class: FinAgentLite
+    hypothesis_ids: []
+    mock: true
+  B18:
+    class: TimeCopilotLite
+    hypothesis_ids: [H2d]
+    mock: true
+
+suites:
+  minimal: [B6, B7, B16, B4, B3]
+  full: [B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13, B14, B15, B16, B17, B18]

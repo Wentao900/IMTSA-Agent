@@ -1,0 +1,29 @@
+project_root: "."
+lookback: 60
+horizons: [1, 5, 20]
+primary_horizon: 1
+batch_size: 32
+seeds: [42, 123, 456]
+device: cpu
+mock_tools: true
+dry_run_max_steps: 1
+
+paths:
+  aligned: "data/processed/aligned_daily_multimodal.parquet"
+  labels: "data/processed/labels_trading.parquet"
+  holdout_aligned: "data/processed/holdout_aligned_daily.parquet"
+  holdout_labels: "data/processed/holdout_labels_trading.parquet"
+  splits: "data/metadata/splits.json"
+
+labels:
+  buy_threshold: 0.005
+  sell_threshold: -0.005
+
+orchestrator:
+  alpha_mse: 1.0
+  beta_sharpe: 0.5
+  gamma_regime: 0.2
+
+reflector:
+  periodic_days: 15
+  error_quantile: 0.9
