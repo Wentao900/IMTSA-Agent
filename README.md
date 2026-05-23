@@ -146,137 +146,130 @@ IMTSA-Agent 采用 **Perception → Memory → Planner → Reflector** 四模块
 
 配置与 `hypothesis_ids` 见 [`experiments/config/baselines.yaml`](experiments/config/baselines.yaml)。
 
-### 常用命令
+### 运行逻辑
+
+推荐流程分成两部分：
+
+```text
+本地：只做烟测，确认代码逻辑
+服务器：放好数据，直接跑正式实验
+```
+
+#### 1. 本地烟测
+
+本地只需要确认代码、接口和实验流程没问题。不需要真实数据，也不会下载大模型：
 
 ```bash
-# 逻辑审计：pytest + B1–B18 dry-run
+python -m pytest tests/ -q
 python -m experiments.logic_audit
+python -m experiments.run --baseline B16 --fixture --mock --max-steps 1
+```
 
-# 单基线真实入口（默认会 train -> eval；--fixture 使用隔离的合成数据）
-python -m experiments.run --baseline B16 --fixture --max-steps 1 --mock
+`--fixture` 使用隔离的合成数据，`--mock` 不下载 TimesFM / Chronos，也不调用 LLM API。
 
-# 最小可发表集真实入口（B3, B4, B6, B7, B16）
-python -m experiments.run_all --suite minimal --fixture --mock --max-steps 1
+#### 2. 服务器准备
+
+服务器上只需要保证三件事：
+
+| 检查项 | 要求 |
+|--------|------|
+| 代码 | 已拉取最新仓库 |
+| 依赖 | 已安装 `requirements.txt` 和 `requirements-experiments.txt` |
+| 数据 | 已放入 `data/processed/` |
+
+服务器环境示例：
+
+```bash
+git pull
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pip install -r requirements-experiments.txt
+```
+
+数据已经准备好时，不需要再运行 `scripts/run_all.py` 或 `scripts/build_datasets.py`。只做一次检查即可：
+
+```bash
+python scripts/verify_outputs.py
+```
+
+#### 3. 服务器正式实验
+
+正式实验不加 `--fixture`，程序会直接读取 `data/processed/` 下的真实 Parquet。
+
+```bash
+# 单个完整 IMTSA
+python -m experiments.run --baseline B16 --split test --max-steps 500
+
+# 最小可发表基线组：B3, B4, B6, B7, B16
+python -m experiments.run_all --suite minimal --split test --max-steps 500
 
 # 机制消融
-python -m experiments.ablate --fixture --mock --max-steps 1
+python -m experiments.ablate --split test --max-steps 500
+```
 
-# 显式训练 IMTSA（保存 checkpoint + val metrics）
-python -m experiments.train --baseline B16 --stage S3 --fixture --max-epochs 3 --max-steps 50
+正式训练时可以逐步调大 `--max-steps`；如果要完整训练，可以去掉该参数或在配置中调大 `max_epochs`。
 
-# 评估脚本
+#### 4. 汇总评估结果
+
+```bash
 python -m experiments.eval_faithfulness
 python -m experiments.eval_holdout
 python -m experiments.eval_by_regime
 python -m experiments.report_rq
-
-# 使用真实 processed 数据（需先 build_datasets.py；不加 --fixture）
-python -m experiments.run --baseline B16 --split test --max-steps 500
 ```
 
-结果写入 `results/{run_id}/`：`config.yaml`、`metrics.json`（含 `hypothesis_ids`）、`predictions.parquet`。
+结果写入 `results/{run_id}/`，主要看三个文件：`config.yaml`、`metrics.json`、`predictions.parquet`。
 
-`--fixture` 现在写入 `results/_fixture_data/`，不会覆盖真实 `data/processed/`。`--mock` 会强制 TimesFM/Chronos/LLM 走 fallback；若要真实下载模型，去掉 `--mock` 并安装可选依赖。
+常用参数只需要记住三个：
 
-### 可选模型下载与配置（TimesFM / Chronos / LLM）
+| 参数 | 作用 |
+|------|------|
+| `--fixture` | 使用合成数据烟测，不碰真实 `data/processed/` |
+| `--mock` | 不下载 TimesFM / Chronos，不调用 LLM API |
+| `--max-steps` | 限制训练或评估步数，先小后大 |
 
-默认命令加 `--mock` 时不会下载任何大模型。若要运行 **B9 TimesFM**、**B10 Chronos**、**B11 LLM prompt** 的真实后端，按需安装并配置：
+### 可选大模型
 
-#### 1. TimesFM（B9）
+默认烟测不需要任何大模型。只有跑 **B9 / B10 / B11** 的真实后端时才需要额外配置。
 
-安装：
+| 基线 | 后端 | 安装 | 默认模型 / 配置 |
+|------|------|------|----------------|
+| B9 | TimesFM | `pip install timesfm` | `google/timesfm-2.5-200m-pytorch` |
+| B10 | Chronos | `pip install chronos-forecasting transformers accelerate` | `amazon/chronos-t5-small` |
+| B11 | OpenAI LLM | `pip install openai` | `OPENAI_API_KEY` + `gpt-4o-mini` |
 
-```bash
-pip install timesfm
-```
-
-默认模型在 [`experiments/config/default.yaml`](experiments/config/default.yaml) 中配置：
+对应配置在 [`experiments/config/default.yaml`](experiments/config/default.yaml)：
 
 ```yaml
 backends:
   timesfm:
     enabled: true
     model_name: "google/timesfm-2.5-200m-pytorch"
-```
-
-首次运行会从 Hugging Face 下载权重到本机缓存：
-
-```bash
-python -m experiments.run --baseline B9 --split test
-```
-
-如需强制不下载、只测试流程：
-
-```bash
-python -m experiments.run --baseline B9 --split test --mock
-```
-
-#### 2. Chronos（B10）
-
-安装：
-
-```bash
-pip install chronos-forecasting transformers accelerate
-```
-
-默认模型：
-
-```yaml
-backends:
   chronos:
     enabled: true
     model_name: "amazon/chronos-t5-small"
+  llm:
+    enabled: false
+    provider: openai
+    model: "gpt-4o-mini"
 ```
 
-首次运行会下载 Hugging Face 权重：
+运行真实后端时去掉 `--mock`：
 
 ```bash
+python -m experiments.run --baseline B9 --split test
 python -m experiments.run --baseline B10 --split test
+python -m experiments.run --baseline B11 --split test
 ```
 
-如果网络或依赖不可用，代码会自动 fallback 到滑动均值预测，并在 `metrics.json` 的 `extra.load_error` 中记录原因。
-
-#### 3. LLM Prompt（B11）
-
-当前支持 OpenAI API。安装：
-
-```bash
-pip install openai
-```
-
-设置环境变量（PowerShell）：
+LLM 需要先设置环境变量：
 
 ```powershell
 $env:OPENAI_API_KEY="你的 OpenAI API Key"
 ```
 
-在 [`experiments/config/default.yaml`](experiments/config/default.yaml) 中启用：
-
-```yaml
-backends:
-  llm:
-    enabled: true
-    provider: openai
-    model: "gpt-4o-mini"
-```
-
-运行：
-
-```bash
-python -m experiments.run --baseline B11 --split test
-```
-
-不想调用 API 时保持 `enabled: false` 或运行时加 `--mock`：
-
-```bash
-python -m experiments.run --baseline B11 --split test --mock
-```
-
-#### 4. 模型缓存与离线环境
-
-- Hugging Face 模型通常缓存到用户目录（如 `~/.cache/huggingface` 或 Windows 对应缓存目录）。
-- 可提前设置 `HF_HOME` / `TRANSFORMERS_CACHE` 指向大盘目录。
-- 无网络环境建议提前在联网机器下载模型缓存，或始终使用 `--mock` / fallback 路径。
+TimesFM / Chronos 首次运行会自动从 Hugging Face 下载模型到本机缓存。无网络或不想下载时，加 `--mock` 即可。
 
 ### 逻辑验收标准
 
