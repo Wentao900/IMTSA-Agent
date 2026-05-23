@@ -33,24 +33,29 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--baseline", default="B16")
     parser.add_argument("--fixture", action="store_true")
+    parser.add_argument("--dry-run", action="store_true", default=False)
     parser.add_argument("--stratify", choices=["none", "event"], default="event")
     args = parser.parse_args()
 
     cfg = load_default_config()
     root = Path(cfg["project_root"])
     if args.fixture:
-        write_fixture_parquets(root)
+        fixture_root = root / "results" / "_fixture_data"
+        aligned_path, labels_path = write_fixture_parquets(fixture_root)
+        cfg["paths"]["aligned"] = str(aligned_path)
+        cfg["paths"]["labels"] = str(labels_path)
 
-    out_dir = run_baseline(args.baseline, dry_run=True, use_fixture=False, split="test")
+    out_dir = run_baseline(args.baseline, dry_run=args.dry_run, use_fixture=False, split="test")
     with open(out_dir / "metrics.json", encoding="utf-8") as f:
         metrics = json.load(f)
 
     if args.stratify == "event":
-        df = load_merged_panel(Path(cfg["paths"]["aligned"]), Path(cfg["paths"]["labels"]))
-        scaler = fit_scaler_on_train(df)
-        ds = EpisodeDataset(df, split="test", scaler=scaler)
-        events = [bool(ds[i]["is_event"].item()) for i in range(min(len(ds), 64))]
-        preds = [{"y_true": float(ds[i]["y_1d"]), "y_pred": float(ds[i]["y_1d"]) * 0.9} for i in range(len(events))]
+        pred_path = out_dir / "predictions.parquet"
+        import pandas as pd
+
+        pred_df = pd.read_parquet(pred_path)
+        events = pred_df["is_event"].astype(bool).tolist()
+        preds = pred_df[["y_true", "y_pred"]].to_dict("records")
         metrics["stratified"] = stratify_by_event(preds, events)
         with open(out_dir / "metrics.json", "w", encoding="utf-8") as f:
             json.dump(metrics, f, indent=2)

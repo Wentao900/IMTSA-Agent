@@ -49,11 +49,21 @@ def evaluate_model(
                 y_hat = y.cpu().numpy().ravel()
                 gates.extend(g.cpu().numpy().tolist())
             else:
-                batches += 1
-                continue
+                y = model(batch_t["x_num"]).squeeze(-1)
+                y_hat = y.cpu().numpy().ravel()
             y_true = batch_t["y_1d"].cpu().numpy()
             for i in range(len(y_true)):
-                preds.append({"y_true": float(y_true[i]), "y_pred": float(y_hat[i])})
+                preds.append(
+                    {
+                        "ticker": batch["ticker"][i],
+                        "date": batch.get("date", [""] * len(y_true))[i] if "date" in batch else "",
+                        "is_event": bool(batch_t["is_event"][i].cpu().item()),
+                        "market_regime": batch["market_regime"][i],
+                        "r_net": float(batch_t["r_net"][i].cpu().item()),
+                        "y_true": float(y_true[i]),
+                        "y_pred": float(y_hat[i]),
+                    }
+                )
             batches += 1
     y_t = np.array([p["y_true"] for p in preds])
     y_p = np.array([p["y_pred"] for p in preds])

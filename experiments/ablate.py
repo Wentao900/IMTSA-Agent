@@ -12,8 +12,10 @@ from experiments.run import run_baseline
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--suite", default="mechanism")
-    parser.add_argument("--dry-run", action="store_true", default=True)
-    parser.add_argument("--fixture", action="store_true", default=True)
+    parser.add_argument("--dry-run", action="store_true", default=False)
+    parser.add_argument("--fixture", action="store_true", default=False)
+    parser.add_argument("--mock", action="store_true", default=False)
+    parser.add_argument("--max-steps", type=int, default=None)
     args = parser.parse_args()
 
     reg = load_baselines_registry()
@@ -27,7 +29,13 @@ def main() -> None:
         if bid not in reg:
             continue
         try:
-            out = run_baseline(bid, dry_run=args.dry_run, use_fixture=args.fixture)
+            out = run_baseline(
+                bid,
+                dry_run=args.dry_run,
+                use_fixture=args.fixture,
+                mock=args.mock,
+                max_steps=args.max_steps,
+            )
             results[bid] = {"ok": True, "path": str(out), "hypothesis_ids": reg[bid].get("hypothesis_ids", [])}
         except Exception as e:
             results[bid] = {"ok": False, "error": str(e)}

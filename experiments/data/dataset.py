@@ -36,6 +36,7 @@ class EpisodeDataset(Dataset):
         split: str | None = None,
         scaler: TrainOnlyScaler | None = None,
         numeric_cols: list[str] | None = None,
+        context_from_full_history: bool = True,
     ) -> None:
         self.lookback = lookback
         self.numeric_cols = list(numeric_cols or NUMERIC_INPUT_COLS)
@@ -47,8 +48,6 @@ class EpisodeDataset(Dataset):
 
         work = df.copy()
         work["Date"] = pd.to_datetime(work["Date"])
-        if split is not None:
-            work = work[work["split"] == split].copy()
 
         if scaler is not None and scaler._fitted:
             work[self.numeric_cols] = scaler.transform(
@@ -62,6 +61,12 @@ class EpisodeDataset(Dataset):
             g = g.sort_values("Date").reset_index(drop=True)
             self._frames[ticker] = g
             for end_row in range(lookback - 1, len(g) - 1):
+                if split is not None and str(g.loc[end_row, "split"]) != split:
+                    continue
+                if not context_from_full_history:
+                    window_split = g.iloc[end_row - lookback + 1 : end_row + 1]["split"]
+                    if split is not None and not (window_split == split).all():
+                        continue
                 self._indices.append(
                     SampleIndex(ticker=ticker, end_row=end_row, date=g.loc[end_row, "Date"])
                 )

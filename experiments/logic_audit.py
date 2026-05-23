@@ -23,11 +23,8 @@ def main() -> int:
 
     print("Dry-run baselines...")
     suites = load_yaml("baselines.yaml").get("suites", {})
-    from experiments.data.fixtures import write_fixture_parquets
-
-    write_fixture_parquets(root)
     for bid in suites.get("full", []):
-        run_baseline(bid, dry_run=True, use_fixture=False)
+        run_baseline(bid, dry_run=True, use_fixture=True, mock=True)
         print(f"  OK {bid}")
     print("logic_audit passed")
     return 0

@@ -11,18 +11,24 @@ import numpy as np
 def mse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     y_true = np.asarray(y_true, dtype=np.float64)
     y_pred = np.asarray(y_pred, dtype=np.float64)
+    if len(y_true) == 0:
+        return 0.0
     return float(np.mean((y_true - y_pred) ** 2))
 
 
 def mae(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     y_true = np.asarray(y_true, dtype=np.float64)
     y_pred = np.asarray(y_pred, dtype=np.float64)
+    if len(y_true) == 0:
+        return 0.0
     return float(np.mean(np.abs(y_true - y_pred)))
 
 
 def direction_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     y_true = np.asarray(y_true)
     y_pred = np.asarray(y_pred)
+    if len(y_true) == 0:
+        return 0.0
     return float(np.mean(np.sign(y_true) == np.sign(y_pred)))
 
 
@@ -51,6 +57,8 @@ def max_drawdown(r_net: np.ndarray) -> float:
 
 def modality_usage_rate(gates: np.ndarray, threshold: float = 0.5) -> float:
     g = np.asarray(gates, dtype=np.float64)
+    if len(g) == 0:
+        return 0.0
     return float(np.mean(g > threshold))
 
 

@@ -20,15 +20,27 @@
 pip install -r requirements-experiments.txt
 python -m pytest tests/ -q
 python -m experiments.logic_audit
-python -m experiments.run_all --suite minimal --fixture
+python -m experiments.run_all --suite minimal --fixture --mock --max-steps 1
 python -m experiments.report_rq
 ```
 
 ## Dry-run 单基线
 
 ```bash
-python -m experiments.run --baseline B16 --fixture
-python -m experiments.ablate --fixture
+python -m experiments.run --baseline B16 --fixture --mock --max-steps 1
+python -m experiments.ablate --fixture --mock --max-steps 1
 ```
 
-本阶段**不要求**全量 parquet 训练收敛；集群训练时去掉 `--dry-run` / 增大 `max_steps` 即可。
+`--fixture` 写入 `results/_fixture_data/`，不会覆盖真实 `data/processed/`。
+
+## 完整实验入口
+
+```bash
+# 真实 processed 数据，核心模型训练 + 评估
+python -m experiments.run --baseline B16 --split test --max-steps 500
+
+# 完整 suite（会尝试真实后端；TSFM/LLM 缺依赖时 fallback）
+python -m experiments.run_all --suite full --max-steps 500
+```
+
+论文级训练时应在集群上增大 `max_epochs/max_steps`，并按需安装可选 TSFM/LLM 依赖。

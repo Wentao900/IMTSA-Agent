@@ -6,10 +6,11 @@ import argparse
 import json
 from pathlib import Path
 
-import numpy as np
 import torch
 
-from experiments.data.fixtures import build_synthetic_panel
+from experiments.config_loader import load_default_config
+from experiments.data.dataset import EpisodeDataset, fit_scaler_on_train, load_merged_panel
+from experiments.data.fixtures import write_fixture_parquets
 from experiments.metrics import faithfulness_ratio
 from experiments.models.imtsa import IMTSA
 from experiments.pipeline.train_loop import collate_batch
@@ -18,36 +19,40 @@ from experiments.pipeline.train_loop import collate_batch
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="results/faithfulness/far.json")
+    parser.add_argument("--fixture", action="store_true")
+    parser.add_argument("--max-samples", type=int, default=512)
     args = parser.parse_args()
 
-    df = build_synthetic_panel()
+    cfg = load_default_config()
+    root = Path(cfg["project_root"])
+    if args.fixture:
+        fixture_root = root / "results" / "_fixture_data"
+        aligned_path, labels_path = write_fixture_parquets(fixture_root)
+        cfg["paths"]["aligned"] = str(aligned_path)
+        cfg["paths"]["labels"] = str(labels_path)
+    df = load_merged_panel(Path(cfg["paths"]["aligned"]), Path(cfg["paths"]["labels"]))
+    scaler = fit_scaler_on_train(df)
+    ds = EpisodeDataset(df, split="test", scaler=scaler)
     model = IMTSA(use_text=True)
     model.eval()
 
     delta_e, delta_c = [], []
-    for ticker in df["ticker"].unique()[:1]:
-        g = df[df["ticker"] == ticker].sort_values("Date").iloc[60:80]
-        for _, row in g.iterrows():
-            item = {
-                "x_num": torch.randn(60, 20),
-                "x_txt": torch.tensor([row[f"text_emb_{i}"] for i in range(32)], dtype=torch.float32),
-                "event_count": torch.tensor(float(row["event_count"])),
-                "is_event": torch.tensor(row["event_count"] > 0),
-                "ticker": ticker,
-                "market_regime": str(row["market_regime"]),
-            }
-            batch = collate_batch([item])
-            with torch.no_grad():
-                y0 = model(batch)["y_hat"].item()
-            batch_mask = dict(batch)
-            batch_mask["x_txt"] = torch.zeros_like(batch["x_txt"])
-            with torch.no_grad():
-                y1 = model(batch_mask)["y_hat"].item()
-            d = abs(y1 - y0)
-            if row["event_count"] > 0:
-                delta_e.append(d)
-            else:
-                delta_c.append(d)
+    for i in range(min(len(ds), args.max_samples)):
+        item = ds[i]
+        batch = collate_batch([item])
+        with torch.no_grad():
+            y0 = model(batch)["y_hat"].item()
+        batch_mask = dict(batch)
+        batch_mask["x_txt"] = torch.zeros_like(batch["x_txt"])
+        with torch.no_grad():
+            y1 = model(batch_mask)["y_hat"].item()
+        d = abs(y1 - y0)
+        if bool(item["is_event"].item()):
+            delta_e.append(d)
+        else:
+            delta_c.append(d)
+
+    import numpy as np
 
     far = faithfulness_ratio(np.array(delta_e), np.array(delta_c))
     out = {"far": far, "n_event": len(delta_e), "n_non_event": len(delta_c)}

@@ -5,14 +5,22 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from experiments.models.backbones.patchtst import StubPatchTST
+from experiments.models.backbones.patchtst import NativePatchTST, StubPatchTST
 
 
 class PatchTSTTool:
     name = "B4_patchtst"
 
-    def __init__(self, lookback: int = 60, n_channels: int = 20, seed: int = 42) -> None:
-        self.model = StubPatchTST(n_channels=n_channels, lookback=lookback, seed=seed)
+    def __init__(
+        self,
+        lookback: int = 60,
+        n_channels: int = 20,
+        seed: int = 42,
+        native: bool = True,
+        **kwargs,
+    ) -> None:
+        cls = NativePatchTST if native else StubPatchTST
+        self.model = cls(n_channels=n_channels, lookback=lookback, seed=seed, **kwargs)
         self.model.eval()
 
     def fit(self, context: np.ndarray, y: np.ndarray | None = None, **kwargs) -> None:

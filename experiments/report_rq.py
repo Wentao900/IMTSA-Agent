@@ -9,7 +9,8 @@ from pathlib import Path
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", default="results/_fixture/metrics.json")
+    parser.add_argument("--results-dir", default="results")
+    parser.add_argument("--input", default=None)
     parser.add_argument("--out", default="results/summary/rq_tables.md")
     args = parser.parse_args()
 
@@ -27,25 +28,43 @@ def main() -> None:
         with open(fixture_path, "w", encoding="utf-8") as f:
             json.dump(sample, f, indent=2)
 
-    inp = Path(args.input)
-    if not inp.exists():
-        inp = fixture_path
-    with open(inp, encoding="utf-8") as f:
-        m = json.load(f)
+    metrics_files: list[Path]
+    if args.input:
+        metrics_files = [Path(args.input)]
+    else:
+        root = Path(args.results_dir)
+        metrics_files = sorted(root.glob("*/metrics.json"))
+    if not metrics_files:
+        metrics_files = [fixture_path]
+
+    rows = []
+    for inp in metrics_files:
+        with open(inp, encoding="utf-8") as f:
+            m = json.load(f)
+        rows.append(
+            {
+                "baseline": m.get("baseline_id"),
+                "split": m.get("split"),
+                "hypotheses": ",".join(m.get("hypothesis_ids", [])),
+                "mse": m.get("forecast", {}).get("mse"),
+                "mae": m.get("forecast", {}).get("mae"),
+                "da": m.get("forecast", {}).get("direction_accuracy"),
+                "sharpe": m.get("trading", {}).get("sharpe"),
+                "n": m.get("forecast", {}).get("n"),
+                "path": str(inp.parent),
+            }
+        )
 
     lines = [
-        "# RQ Summary (dry-run fixture)",
+        "# RQ Summary",
         "",
-        f"- Baseline: **{m.get('baseline_id')}**",
-        f"- Split: {m.get('split')}",
-        f"- Hypotheses: {', '.join(m.get('hypothesis_ids', []))}",
-        "",
-        "## Forecast",
-        "",
-        f"| MSE | MAE | n |",
-        f"|-----|-----|---|",
-        f"| {m.get('forecast', {}).get('mse')} | {m.get('forecast', {}).get('mae')} | {m.get('forecast', {}).get('n')} |",
+        "| Baseline | Split | Hypotheses | MSE | MAE | DA | Sharpe | n |",
+        "|----------|-------|------------|-----|-----|----|--------|---|",
     ]
+    for r in rows:
+        lines.append(
+            f"| {r['baseline']} | {r['split']} | {r['hypotheses']} | {r['mse']} | {r['mae']} | {r['da']} | {r['sharpe']} | {r['n']} |"
+        )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines), encoding="utf-8")

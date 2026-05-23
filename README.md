@@ -138,9 +138,9 @@ IMTSA-Agent 采用 **Perception → Memory → Planner → Reflector** 四模块
 | ID | 类型 | 说明 |
 |----|------|------|
 | B1–B2 | 统计 | Naive / ARIMA |
-| B3–B5 | 数值 DL | LightGBM、PatchTST（Stub）、iTransformer（Stub） |
+| B3–B5 | 数值 / DL | LightGBM、native PatchTST-style、native iTransformer-style |
 | B6–B8 | 多模态 | Hard-Concat、Gated Fusion、TimeCMA-lite |
-| B9–B11 | TSFM / LLM | Mock TimesFM、Chronos、LLM prompt |
+| B9–B11 | TSFM / LLM | TimesFM、Chronos、LLM prompt（依赖缺失时自动 fallback） |
 | B12–B16 | IMTSA 消融 | w/o Reflector / Memory / Text / Macro；**B16 Full** |
 | B17–B18 | Agent 对照 | FinAgent-lite、TimeCopilot-lite |
 
@@ -152,17 +152,17 @@ IMTSA-Agent 采用 **Perception → Memory → Planner → Reflector** 四模块
 # 逻辑审计：pytest + B1–B18 dry-run
 python -m experiments.logic_audit
 
-# 单基线（--fixture 使用合成数据；有真实数据时去掉）
-python -m experiments.run --baseline B16 --fixture
+# 单基线真实入口（默认会 train -> eval；--fixture 使用隔离的合成数据）
+python -m experiments.run --baseline B16 --fixture --max-steps 1 --mock
 
-# 最小可发表集 dry-run（B3, B4, B6, B7, B16）
-python -m experiments.run_all --suite minimal --fixture
+# 最小可发表集真实入口（B3, B4, B6, B7, B16）
+python -m experiments.run_all --suite minimal --fixture --mock --max-steps 1
 
-# 机制消融 dry-run
-python -m experiments.ablate --fixture
+# 机制消融
+python -m experiments.ablate --fixture --mock --max-steps 1
 
-# 训练（逻辑验证默认 max_steps=1）
-python -m experiments.train --baseline B16 --stage S1 --fixture --max-steps 1
+# 显式训练 IMTSA（保存 checkpoint + val metrics）
+python -m experiments.train --baseline B16 --stage S3 --fixture --max-epochs 3 --max-steps 50
 
 # 评估脚本
 python -m experiments.eval_faithfulness
@@ -170,11 +170,113 @@ python -m experiments.eval_holdout
 python -m experiments.eval_by_regime
 python -m experiments.report_rq
 
-# 使用真实 processed 数据（需先 build_datasets.py）
-python -m experiments.run --baseline B16 --split test --no-dry-run
+# 使用真实 processed 数据（需先 build_datasets.py；不加 --fixture）
+python -m experiments.run --baseline B16 --split test --max-steps 500
 ```
 
-结果写入 `results/{run_id}/`：`config.yaml`、`metrics.json`（含 `hypothesis_ids`）。
+结果写入 `results/{run_id}/`：`config.yaml`、`metrics.json`（含 `hypothesis_ids`）、`predictions.parquet`。
+
+`--fixture` 现在写入 `results/_fixture_data/`，不会覆盖真实 `data/processed/`。`--mock` 会强制 TimesFM/Chronos/LLM 走 fallback；若要真实下载模型，去掉 `--mock` 并安装可选依赖。
+
+### 可选模型下载与配置（TimesFM / Chronos / LLM）
+
+默认命令加 `--mock` 时不会下载任何大模型。若要运行 **B9 TimesFM**、**B10 Chronos**、**B11 LLM prompt** 的真实后端，按需安装并配置：
+
+#### 1. TimesFM（B9）
+
+安装：
+
+```bash
+pip install timesfm
+```
+
+默认模型在 [`experiments/config/default.yaml`](experiments/config/default.yaml) 中配置：
+
+```yaml
+backends:
+  timesfm:
+    enabled: true
+    model_name: "google/timesfm-2.5-200m-pytorch"
+```
+
+首次运行会从 Hugging Face 下载权重到本机缓存：
+
+```bash
+python -m experiments.run --baseline B9 --split test
+```
+
+如需强制不下载、只测试流程：
+
+```bash
+python -m experiments.run --baseline B9 --split test --mock
+```
+
+#### 2. Chronos（B10）
+
+安装：
+
+```bash
+pip install chronos-forecasting transformers accelerate
+```
+
+默认模型：
+
+```yaml
+backends:
+  chronos:
+    enabled: true
+    model_name: "amazon/chronos-t5-small"
+```
+
+首次运行会下载 Hugging Face 权重：
+
+```bash
+python -m experiments.run --baseline B10 --split test
+```
+
+如果网络或依赖不可用，代码会自动 fallback 到滑动均值预测，并在 `metrics.json` 的 `extra.load_error` 中记录原因。
+
+#### 3. LLM Prompt（B11）
+
+当前支持 OpenAI API。安装：
+
+```bash
+pip install openai
+```
+
+设置环境变量（PowerShell）：
+
+```powershell
+$env:OPENAI_API_KEY="你的 OpenAI API Key"
+```
+
+在 [`experiments/config/default.yaml`](experiments/config/default.yaml) 中启用：
+
+```yaml
+backends:
+  llm:
+    enabled: true
+    provider: openai
+    model: "gpt-4o-mini"
+```
+
+运行：
+
+```bash
+python -m experiments.run --baseline B11 --split test
+```
+
+不想调用 API 时保持 `enabled: false` 或运行时加 `--mock`：
+
+```bash
+python -m experiments.run --baseline B11 --split test --mock
+```
+
+#### 4. 模型缓存与离线环境
+
+- Hugging Face 模型通常缓存到用户目录（如 `~/.cache/huggingface` 或 Windows 对应缓存目录）。
+- 可提前设置 `HF_HOME` / `TRANSFORMERS_CACHE` 指向大盘目录。
+- 无网络环境建议提前在联网机器下载模型缓存，或始终使用 `--mock` / fallback 路径。
 
 ### 逻辑验收标准
 
@@ -184,7 +286,7 @@ python -m experiments.run --baseline B16 --split test --no-dry-run
 | 全基线 dry-run | `python -m experiments.logic_audit` |
 | Invariant 说明 | [docs/LOGIC.md](docs/LOGIC.md) |
 
-当前实现侧重**代码与实验协议正确性**（防泄漏、门控、RQ 接线）。**全量训练至收敛**需在集群上增大 `train.py --max-steps`、关闭 dry-run，并可选安装 TimesFM/Chronos 等（见 `requirements-experiments.txt` 注释）。
+当前实现已具备真实 train/val/test 入口；默认命令可限制 `--max-steps` 做烟测。**论文级完整训练**建议在集群上增大 `max_epochs/max_steps`，并按需安装 TimesFM/Chronos/LLM 可选依赖。
 
 ---
 

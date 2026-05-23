@@ -1,4 +1,4 @@
-# Logic-verification stack for experiments/ (see docs/LOGIC.md)
+# Experiment stack for IMTSA-Agent.
 torch>=2.0
 numpy>=1.24
 pandas>=2.0
@@ -7,5 +7,14 @@ scikit-learn>=1.3
 pytest>=7.4
 pyyaml>=6.0
 scipy>=1.11
+statsmodels>=0.14
+lightgbm>=4.0
+matplotlib>=3.8
+seaborn>=0.13
 
-# Optional (full training on cluster): lightgbm, statsmodels, chronos-forecasting, timesfm
+# Optional TSFM/LLM backends for full B9-B11 experiments:
+# timesfm
+# chronos-forecasting
+# transformers
+# accelerate
+# openai
